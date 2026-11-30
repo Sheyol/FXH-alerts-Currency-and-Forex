@@ -173,10 +173,18 @@ Future<void> _initializeNotificationServices() async {
   }
 }
 
-Future<void> initializeAuth() async {
+Future<void>? _authStartup;
+Future<void> initializeAuth() => _authStartup ??= _startAuth().catchError((Object error) {
+  _authStartup = null;
+  throw error;
+});
+
+Future<void> _startAuth() async {
   if (_authInitialized) return;
 
-  final securityStatus = await DeviceSecurity.getDeviceSecurityStatus();
+  final securityStatus = await DeviceSecurity.getDeviceSecurityStatus().timeout(
+    const Duration(seconds: 2), onTimeout: () => <String, dynamic>{},
+  );
   final headers = {
     'x-device-id': securityStatus['device_id']?.toString() ?? 'unknown',
     'x-device-rooted': securityStatus['is_rooted']?.toString() ?? 'false',

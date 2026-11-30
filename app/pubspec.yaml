@@ -1,7 +1,7 @@
 name: fxh_forex_crypto_alerts
 description: "FXH Forex & Crypto Alerts — 100% Free Server-Side Price & Market Structure Alerts."
 publish_to: 'none'
-version: 1.0.6+7
+version: 1.0.7+8
 
 environment:
   sdk: ^3.11.4

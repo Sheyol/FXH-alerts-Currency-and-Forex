@@ -5,8 +5,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../../services/secure_storage.dart';
 import '../../../core/services/market_stream_service.dart';
 import '../../../core/version_utils.dart';
 import '../../auth/presentation/auth_screen.dart';
@@ -28,7 +26,6 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   bool _needsUpdate = false;
   String? _errorMessage;
   String? _updateUrl;
-  String? _startupError;
   Widget? _nextScreen;
   bool _isInitDone = false;
   bool _isFirstLoop = true;
@@ -64,7 +61,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   }
 
   Future<void> _playAnimationLoop() async {
-    while (mounted && (!_isInitDone || _startupError != null)) {
+    while (mounted && !_isInitDone) {
       _animationController.reset();
       await _animationController.forward();
       _isFirstLoop = false;
@@ -79,26 +76,17 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
   Future<void> _initializeApp() async {
     try {
-      await initializeAuth();
+      await initializeAuth().timeout(const Duration(seconds: 8));
       await _checkForRequiredUpdate();
       if (!_needsUpdate && mounted) {
         _nextScreen = await _resolveNextScreen();
       }
     } catch (e) {
       debugPrint('Could not restore sign-in (${e.runtimeType}).');
-      _startupError = 'Could not check your sign-in. Please try again.';
+      _nextScreen = const AuthScreen();
     } finally {
       if (mounted) setState(() => _isInitDone = true);
     }
-  }
-
-  void _retryInitialization() {
-    if (!_isInitDone) return;
-    setState(() {
-      _isInitDone = false;
-      _startupError = null;
-    });
-    _initializeApp();
   }
 
   Future<void> _checkForRequiredUpdate() async {
@@ -136,17 +124,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
 
     final session = auth.currentSession;
     if (session != null) {
-      await SecureSupabaseLocalStorage.instance.saveSession(session);
       final username = session.user.userMetadata?['username'] as String?;
       return username == null || username.trim().isEmpty
           ? const OnboardingScreen(showProfileSetupInitially: true)
           : const AlertsDashboardScreen();
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    return (prefs.getBool('onboarding_completed') ?? false)
-        ? const AuthScreen()
-        : const OnboardingScreen();
+    return const AuthScreen();
   }
 
   Future<void> _launchUpdateUrl() async {
@@ -236,19 +220,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             child: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 40.0, vertical: 32.0),
-                child: _startupError != null
-                    ? Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_startupError!, textAlign: TextAlign.center),
-                          const SizedBox(height: 16),
-                          ElevatedButton(
-                            onPressed: _retryInitialization,
-                            child: const Text('TRY AGAIN'),
-                          ),
-                        ],
-                      )
-                    : _needsUpdate
+                child: _needsUpdate
                     ? Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [

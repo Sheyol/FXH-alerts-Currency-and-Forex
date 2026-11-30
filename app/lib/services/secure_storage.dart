@@ -45,13 +45,20 @@ class SecureSupabaseLocalStorage extends LocalStorage {
 
   bool rememberSession = true;
   bool _initialized = false;
+  bool _diskStateKnown = false;
   String? _persistedSession;
   Future<void> _pendingWrite = Future.value();
 
   @override
   Future<void> initialize() async {
     if (_initialized) return;
-    _persistedSession = await SecureStorageService.storage.read(key: _sessionKey);
+    try {
+      _persistedSession = await SecureStorageService.storage.read(key: _sessionKey)
+          .timeout(const Duration(seconds: 3));
+      _diskStateKnown = true;
+    } catch (error) {
+      debugPrint('Saved sign-in unavailable (${error.runtimeType}).');
+    }
     _initialized = true;
   }
 
@@ -79,13 +86,14 @@ class SecureSupabaseLocalStorage extends LocalStorage {
 
   Future<void> _writeSession(String? session) {
     final write = _pendingWrite.then((_) async {
-      if (session == _persistedSession) return;
+      if (_diskStateKnown && session == _persistedSession) return;
       if (session == null) {
         await SecureStorageService.storage.delete(key: _sessionKey);
       } else {
         await SecureStorageService.storage.write(key: _sessionKey, value: session);
       }
       _persistedSession = session;
+      _diskStateKnown = true;
     });
     // Supabase dispatches storage writes from its auth stream without awaiting them.
     _pendingWrite = write.then<void>((_) {}, onError: (Object error) {

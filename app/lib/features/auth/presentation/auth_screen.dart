@@ -4,6 +4,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_windowmanager_plus/flutter_windowmanager_plus.dart';
 import '../../../services/secure_storage.dart';
+import '../../../main.dart' show initializeAuth;
 import '../../alerts/presentation/alerts_dashboard_screen.dart';
 import '../../splash/presentation/onboarding_screen.dart';
 import 'email_verification_screen.dart';
@@ -85,6 +86,7 @@ class _AuthScreenState extends State<AuthScreen> {
         return;
       }
 
+      await initializeAuth().timeout(const Duration(seconds: 10));
       final sessionStorage = SecureSupabaseLocalStorage.instance;
       if (_isLogin) {
         final previousChoice = sessionStorage.rememberSession;
@@ -220,6 +222,7 @@ class _AuthScreenState extends State<AuthScreen> {
         _showSnackbar('No internet connection. Please connect and try again.');
         return;
       }
+      await initializeAuth().timeout(const Duration(seconds: 10));
       await Supabase.instance.client.auth.resetPasswordForEmail(
         email,
         redirectTo: kIsWeb
