@@ -1,3 +1,11 @@
 node_modules/
 .env
 npm-debug.log*
+app/.dart_tool/
+app/.flutter-plugins-dependencies
+app/build/
+app/android/.gradle/
+app/android/.kotlin/
+app/android/local.properties
+app/android/key.properties
+app/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java

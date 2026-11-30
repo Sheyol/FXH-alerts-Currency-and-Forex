@@ -51,7 +51,7 @@ class FirebaseService {
       },
       android: {
         priority: 'high',
-        ttl: 0,
+        ttl: 60_000,
       },
       apns: {
         headers: {

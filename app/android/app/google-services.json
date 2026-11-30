@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1022304339792",
+    "project_id": "fxh-synthetic-alerts",
+    "storage_bucket": "fxh-synthetic-alerts.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1022304339792:android:4649a6d53df0daca420e55",
+        "android_client_info": {
+          "package_name": "com.fxh.forex_crypto_alerts"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC2X7W_nycElgVRAtO_8B2T3xVbnDtDUhw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
