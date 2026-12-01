@@ -4,6 +4,7 @@ const supabaseService = require('./supabase-service');
 const DerivForexShard = require('./deriv-forex-shard');
 const CryptoShard = require('./crypto-shard');
 const telegramBot = require('./telegram-bot');
+const { requireTelegramSecret } = require('./request-auth');
 
 const app = express();
 app.use(express.json());
@@ -35,18 +36,19 @@ app.get('/symbols', (req, res) => {
   });
 });
 
-app.post('/telegram-webhook', (req, res) => {
-  const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (expectedSecret) {
-    const providedSecret = req.get('X-Telegram-Bot-Api-Secret-Token');
-    if (providedSecret !== expectedSecret) {
-      return res.sendStatus(401);
-    }
-  }
+app.post('/telegram-webhook', requireTelegramSecret(telegramBot.webhookSecret), (req, res) => {
   telegramBot.processUpdate(req.body).catch((err) =>
     console.error('[telegram-webhook] error:', err.message)
   );
   res.sendStatus(200);
+});
+
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+  if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid request' });
+  if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large' });
+  console.error('[Watcher] Request failed:', error.name);
+  return res.status(500).json({ error: 'Internal server error' });
 });
 
 app.listen(PORT, async () => {

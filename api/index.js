@@ -2,6 +2,7 @@ const WebSocket = require('ws');
 const supabaseService = require('../supabase-service');
 const firebaseService = require('../firebase-service');
 const telegramBot = require('../telegram-bot');
+const { matchesSecret, requireTelegramSecret } = require('../request-auth');
 
 const DERIV_WS_URL = 'wss://api.derivws.com/trading/v1/options/ws/public';
 const BINANCE_TICKER_URLS = [
@@ -110,16 +111,12 @@ telegramBot.supabaseService = supabaseService;
 
 let webhookRegisteredForHost = null;
 
-async function ensureTelegramWebhook(req) {
-  const hostHeader = req.headers['x-forwarded-host'] || req.headers.host || '';
-  const prodHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || hostHeader;
-  if (!prodHost || prodHost.includes('localhost') || prodHost.includes('127.0.0.1')) {
-    return;
-  }
-  const baseUrl = prodHost.startsWith('http') ? prodHost : `https://${prodHost}`;
+async function ensureTelegramWebhook() {
+  const host = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  if (!host) return;
+  const baseUrl = `https://${host}`;
   if (webhookRegisteredForHost === baseUrl) return;
-  webhookRegisteredForHost = baseUrl;
-  await telegramBot._registerWebhook(baseUrl);
+  if (await telegramBot._registerWebhook(baseUrl)) webhookRegisteredForHost = baseUrl;
 }
 
 async function fetchBinancePrices(symbols) {
@@ -317,20 +314,29 @@ async function runServerlessPriceSweep() {
   };
 }
 
+const allowedOrigins = new Set([
+  'https://fxhalerts.com',
+  'https://www.fxhalerts.com',
+  'https://fxh-alerts-currency-and-forex.vercel.app',
+]);
+const authorizeTelegram = requireTelegramSecret(telegramBot.webhookSecret);
+
 module.exports = async (req, res) => {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
-  if (req.method === 'OPTIONS') {
-    return res.status(204).end();
-  }
+  const origin = req.headers.origin;
+  res.setHeader('Vary', 'Origin');
+  if (allowedOrigins.has(origin)) res.setHeader('Access-Control-Allow-Origin', origin);
 
   try {
-    const urlPath = (req.url || '/').split('?')[0];
+    const parsed = new URL(req.url || '/', 'https://fxhalerts.com');
+    const path = parsed.pathname;
+    if (req.method === 'OPTIONS' && ['/api/yahoo', '/api/test-push', '/symbols', '/health'].includes(path)) {
+      if (!allowedOrigins.has(origin)) return res.status(403).end();
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+      return res.status(204).end();
+    }
 
-    if (req.method === 'GET' && urlPath.startsWith('/api/yahoo')) {
-      const host = req.headers.host || 'localhost';
-      const parsed = new URL(req.url, `https://${host}`);
+    if (req.method === 'GET' && path === '/api/yahoo') {
       const sym = (parsed.searchParams.get('symbol') || '').trim().toUpperCase();
       const rawInterval = (parsed.searchParams.get('interval') || '1m').trim();
       const rawRange = (parsed.searchParams.get('range') || '1d').trim();
@@ -352,11 +358,11 @@ module.exports = async (req, res) => {
           signal: AbortSignal.timeout(6000),
         }
       );
-      const body = await upstream.json();
-      return res.status(upstream.status).json(body);
+      if (!upstream.ok) return res.status(502).json({ error: 'Market data unavailable' });
+      return res.status(200).json(await upstream.json());
     }
 
-    if (req.method === 'POST' && urlPath.startsWith('/api/test-push')) {
+    if (req.method === 'POST' && path === '/api/test-push') {
       const token = (req.body && req.body.token ? String(req.body.token) : '').trim();
       if (!token || token === 'web_unregistered' || token === 'web_session' || token === 'mobile_fallback') {
         return res.status(400).json({ ok: false, error: 'Missing valid FCM push token' });
@@ -379,35 +385,44 @@ module.exports = async (req, res) => {
       return res.status(200).json({ ok: sent });
     }
 
-    if (req.method === 'POST' && urlPath.startsWith('/telegram-webhook')) {
-      const expectedSecret = telegramBot.webhookSecret;
-      const providedSecret = req.headers['x-telegram-bot-api-secret-token'];
-      if (!expectedSecret || providedSecret !== expectedSecret) {
-        return res.status(401).json({ error: 'Unauthorized' });
-      }
-      await telegramBot.processUpdate(req.body);
-      return res.status(200).json({ ok: true });
+    if (req.method === 'POST' && path === '/telegram-webhook') {
+      return await authorizeTelegram(req, res, async () => {
+        await telegramBot.processUpdate(req.body);
+        return res.status(200).json({ ok: true });
+      });
     }
 
-    if (urlPath.startsWith('/symbols')) {
+    if (req.method === 'GET' && path === '/symbols') {
       return res.status(200).json({
         forex_and_metals: Array.from(forexShardProxy.subscribedSymbols),
         crypto: Array.from(cryptoShardProxy.targetSymbols),
       });
     }
 
-    await ensureTelegramWebhook(req);
-    const sweep = await runServerlessPriceSweep();
+    if (req.method === 'GET' && path === '/health') {
+      await ensureTelegramWebhook();
+      const sweep = await runServerlessPriceSweep();
+      return res.status(200).json({
+        status: 'ok',
+        mode: 'vercel-serverless',
+        ...sweep,
+        ...supabaseService.getStats(),
+        timestamp: new Date().toISOString(),
+      });
+    }
 
-    return res.status(200).json({
-      status: 'ok',
-      mode: 'vercel-serverless',
-      ...sweep,
-      ...supabaseService.getStats(),
-      timestamp: new Date().toISOString(),
-    });
+    if (req.method === 'POST' && path === '/api/sweep') {
+      const secret = process.env.SWEEP_SECRET;
+      if (!secret || !matchesSecret('Bearer ' + secret, req.headers.authorization)) {
+        return res.status(401).json({ error: 'Unauthorized' });
+      }
+      await ensureTelegramWebhook();
+      return res.status(200).json(await runServerlessPriceSweep());
+    }
+
+    return res.status(404).json({ error: 'Not found' });
   } catch (err) {
-    console.error('[Vercel Watcher] Error:', err.message);
-    return res.status(500).json({ status: 'error', message: err.message });
+    console.error('[Vercel Watcher] Request failed:', err.name);
+    return res.status(500).json({ error: 'Internal server error' });
   }
 };

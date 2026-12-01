@@ -20,6 +20,7 @@
     { "source": "/symbols", "destination": "/api/index.js" },
     { "source": "/telegram-webhook", "destination": "/api/index.js" },
     { "source": "/api/yahoo", "destination": "/api/index.js" },
-    { "source": "/api/test-push", "destination": "/api/index.js" }
+    { "source": "/api/test-push", "destination": "/api/index.js" },
+    { "source": "/api/sweep", "destination": "/api/index.js" }
   ]
 }
