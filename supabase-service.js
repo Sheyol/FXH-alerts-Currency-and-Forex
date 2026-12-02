@@ -59,24 +59,27 @@ class SupabaseService {
       const { data, error } = await this.client
         .from('user_alerts')
         .select('*')
-        .eq('status', 'active');
+        .eq('status', 'active')
+        .eq('app_type', 'forex_crypto');
 
       if (error) throw error;
 
       const nextMap = new Map();
       for (const alert of data || []) {
         if (!alert.symbol) continue;
+        if (alert.app_type !== 'forex_crypto') continue;
         const sym = alert.symbol.trim().toUpperCase();
         // Isolate Forex, Gold, Metals, Indices, Futures & Crypto alerts from sister app synthetic index alerts
         const isForexCrypto =
           sym.startsWith('FRX') ||
           sym.startsWith('OTC_') ||
+          sym.startsWith('CRY') ||
           sym.endsWith('=F') ||
           sym === 'DX-Y.NYB' ||
           sym.endsWith('USDT') ||
-          sym.endsWith('USD');
+          sym.endsWith('USD') ||
+          sym.endsWith('-PERP');
         if (!isForexCrypto) continue;
-        if (alert.app_type && alert.app_type !== 'forex_crypto') continue;
 
         if (!nextMap.has(alert.symbol)) {
           nextMap.set(alert.symbol, new Map());

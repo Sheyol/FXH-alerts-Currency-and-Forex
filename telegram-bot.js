@@ -643,6 +643,7 @@ class MonitorService {
         .from('user_alerts')
         .select('symbol')
         .eq('status', 'active')
+        .eq('app_type', 'forex_crypto')
         .neq('symbol', 'DELETE_ACCOUNT_REQUEST');
       const dbActiveRows = (rawActiveRows || []).filter((r) => {
         const s = (r.symbol || '').trim().toUpperCase();
@@ -659,6 +660,7 @@ class MonitorService {
         .from('user_alerts')
         .select('symbol')
         .eq('status', 'triggered')
+        .eq('app_type', 'forex_crypto')
         .gte('triggered_at', startOfTodayIso);
       const triggeredTodayCount = (rawTriggeredToday || []).filter((r) => {
         const s = (r.symbol || '').trim().toUpperCase();
@@ -752,6 +754,7 @@ class MonitorService {
       const { data: allRows } = await supabase
         .from('user_alerts')
         .select('symbol, status, triggered_at')
+        .eq('app_type', 'forex_crypto')
         .neq('symbol', 'DELETE_ACCOUNT_REQUEST');
       const fxRows = (allRows || []).filter((r) => {
         const s = (r.symbol || '').trim().toUpperCase();
